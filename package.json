@@ -1,0 +1,23 @@
+{
+  "name": "ozoo",
+  "private": true,
+  "version": "1.1.0",
+  "type": "module",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "build": "npm --prefix client install && npm --prefix client run build",
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "migrate": "node --disable-warning=ExperimentalWarning server/migrate.js",
+    "dev:client": "npm --prefix client run dev",
+    "test": "node --disable-warning=ExperimentalWarning --test server/api.test.js",
+    "e2e": "node --disable-warning=ExperimentalWarning e2e/flow.mjs"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "pg-mem": "^3.0.5",
+    "playwright-core": "^1.65.1"
+  }
+}
