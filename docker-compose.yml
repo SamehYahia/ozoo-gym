@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ozoo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ozoo_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-ozoo}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ozoo} -d ${POSTGRES_DB:-ozoo}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    build: .
+    command: ["node", "--disable-warning=ExperimentalWarning", "server/migrate.js"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-ozoo}:${POSTGRES_PASSWORD:-ozoo_dev_password}@db:5432/${POSTGRES_DB:-ozoo}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-ozoo}:${POSTGRES_PASSWORD:-ozoo_dev_password}@db:5432/${POSTGRES_DB:-ozoo}
+      ADMIN_KEY: ${ADMIN_KEY:-dev-admin-key-change-me}
+      SESSION_SECRET: ${SESSION_SECRET:-dev-session-secret-change-me-32-chars-min}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:

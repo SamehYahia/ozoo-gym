@@ -1,0 +1,36 @@
+# Dependencies & build output
+node_modules
+client/node_modules
+client/dist
+dist
+
+# Environment & secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Version control & CI
+.git
+.github
+.gitignore
+
+# Docker files
+Dockerfile*
+.dockerignore
+docker-compose*.yml
+
+# Docs, tests & E2E
+docs
+e2e
+*.md
+server/*.test.js
+
+# Local data, logs & OS/IDE artifacts
+data
+*.db*
+*.log
+npm-debug.log*
+.DS_Store
+.vscode
+.idea
