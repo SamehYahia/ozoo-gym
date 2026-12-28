@@ -4,12 +4,20 @@ import { makeApp } from './app.js';
 
 const prod = process.env.NODE_ENV === 'production';
 
+const INSECURE_DEFAULTS = new Set([
+  'ozo-dev',
+  'dev-admin-key-change-me',
+  'dev-session-secret-change-me-32-chars-min',
+]);
+const isPlaceholder = (v) => !v || INSECURE_DEFAULTS.has(v) || /^CHANGE_ME/i.test(v);
+
 // فحوصات الإقلاع في الإنتاج: نفشل بسرعة وبرسالة واضحة بدل ما نشتغل بإعدادات غلط.
 let adminKey = process.env.ADMIN_KEY;
 if (!adminKey) {
   if (prod) { console.error('ADMIN_KEY is required in production'); process.exit(1); }
   adminKey = 'ozo-dev'; console.warn('DEV ONLY: admin key is "ozo-dev"');
 }
+if (prod && isPlaceholder(adminKey)) { console.error('ADMIN_KEY must not use a default or placeholder value in production'); process.exit(1); }
 if (prod && adminKey.length < 10) { console.error('ADMIN_KEY must be at least 10 characters in production'); process.exit(1); }
 
 // SESSION_SECRET بيوقّع توكنات الكابتن. القيمة العشوائية الافتراضية كانت بتعني إن
@@ -19,6 +27,7 @@ if (!secret) {
   if (prod) { console.error('SESSION_SECRET is required in production'); process.exit(1); }
   console.warn('DEV ONLY: random session secret, tokens die on restart');
 }
+if (prod && isPlaceholder(secret)) { console.error('SESSION_SECRET must not use a default or placeholder value in production'); process.exit(1); }
 if (prod && secret.length < 32) { console.error('SESSION_SECRET must be at least 32 characters in production'); process.exit(1); }
 
 // TRUST_PROXY: "1" (أو رقم) = عدد خطوات البروكسي الفعلية الموثوقة، وإلا اسم/عنوان بروكسي (CIDR).

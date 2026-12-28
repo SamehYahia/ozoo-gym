@@ -74,40 +74,73 @@ export async function openDb(pool) {
   return pool;
 }
 
+// قائمة الترحيلات بترتيب ثابت. كل ترحيل بيتسجّل في schema_migrations ويتطبق مرة واحدة بس.
+const MIGRATIONS = [
+  {
+    id: '001_initial_schema',
+    async up(pool) {
+      const exists = (await pool.query(
+        "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'exercises'",
+      )).rows.length > 0;
+      if (exists) return;
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS exercises (
+          id TEXT PRIMARY KEY, name TEXT NOT NULL, muscle TEXT NOT NULL,
+          level TEXT NOT NULL CHECK (level IN ('مبتدئ','متوسط','متقدم')),
+          description TEXT NOT NULL, sets_reps TEXT NOT NULL,
+          photo TEXT, video_url TEXT, sort INTEGER NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT TRUE
+        );
+        CREATE TABLE IF NOT EXISTS advice (
+          id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL,
+          category TEXT NOT NULL, photo TEXT, sort INTEGER NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT TRUE
+        );
+        CREATE TABLE IF NOT EXISTS photos (
+          id TEXT PRIMARY KEY, title TEXT NOT NULL, file TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS messages (
+          id SERIAL PRIMARY KEY,
+          name TEXT NOT NULL, contact TEXT NOT NULL, body TEXT NOT NULL,
+          read BOOLEAN NOT NULL DEFAULT FALSE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+      `);
+      for (const [i, r] of EXERCISES.entries())
+        await pool.query('INSERT INTO exercises (id,name,muscle,level,description,sets_reps,photo,sort) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [...r, i]);
+      for (const [i, r] of ADVICE.entries())
+        await pool.query('INSERT INTO advice (id,title,body,category,photo,sort) VALUES ($1,$2,$3,$4,$5,$6)', [...r, i]);
+      for (const [i, r] of PHOTOS.entries())
+        await pool.query('INSERT INTO photos (id,title,file,sort) VALUES ($1,$2,$3,$4)', [r[0], r[1], r[2], i]);
+    },
+  },
+];
+
 async function migrateInner(pool) {
-  // الجداول بتتبني كحزمة واحدة. لو موجودة من ترحيل سابق، نتخطى البناء والزرع تمامًا.
-  const exists = (await pool.query(
-    "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'exercises'",
+  const hasMigrationsTable = (await pool.query(
+    "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'schema_migrations'",
   )).rows.length > 0;
-  if (!exists) {
+  if (!hasMigrationsTable) {
     await pool.query(`
-    CREATE TABLE IF NOT EXISTS exercises (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, muscle TEXT NOT NULL,
-      level TEXT NOT NULL CHECK (level IN ('مبتدئ','متوسط','متقدم')),
-      description TEXT NOT NULL, sets_reps TEXT NOT NULL,
-      photo TEXT, video_url TEXT, sort INTEGER NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT TRUE
-    );
-    CREATE TABLE IF NOT EXISTS advice (
-      id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL,
-      category TEXT NOT NULL, photo TEXT, sort INTEGER NOT NULL DEFAULT 0, active BOOLEAN NOT NULL DEFAULT TRUE
-    );
-    CREATE TABLE IF NOT EXISTS photos (
-      id TEXT PRIMARY KEY, title TEXT NOT NULL, file TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0
-    );
-    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS messages (
-      id SERIAL PRIMARY KEY,
-      name TEXT NOT NULL, contact TEXT NOT NULL, body TEXT NOT NULL,
-      read BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-  `);
-    for (const [i, r] of EXERCISES.entries())
-      await pool.query('INSERT INTO exercises (id,name,muscle,level,description,sets_reps,photo,sort) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [...r, i]);
-    for (const [i, r] of ADVICE.entries())
-      await pool.query('INSERT INTO advice (id,title,body,category,photo,sort) VALUES ($1,$2,$3,$4,$5,$6)', [...r, i]);
-    for (const [i, r] of PHOTOS.entries())
-      await pool.query('INSERT INTO photos (id,title,file,sort) VALUES ($1,$2,$3,$4)', [r[0], r[1], r[2], i]);
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        id TEXT PRIMARY KEY,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+    `);
+  }
+  const applied = new Set(
+    (await pool.query('SELECT id FROM schema_migrations')).rows.map((r) => r.id),
+  );
+  for (const m of MIGRATIONS) {
+    if (applied.has(m.id)) continue;
+    await pool.query('BEGIN');
+    try {
+      await m.up(pool);
+      await pool.query('INSERT INTO schema_migrations (id) VALUES ($1)', [m.id]);
+      await pool.query('COMMIT');
+    } catch (e) {
+      await pool.query('ROLLBACK');
+      throw e;
+    }
   }
   // إعدادات الموقع الافتراضية بتتأكد كل مرة، من غير ما تمسح قيم الكابتن المعدّلة.
   for (const [k, v] of Object.entries(SETTINGS))
